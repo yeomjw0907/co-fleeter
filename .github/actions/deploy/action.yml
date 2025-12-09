@@ -1,0 +1,51 @@
+name: 'dockerize-and-deploy'
+description: dockerize and deploy by argocd
+
+inputs:
+  prefix:
+    description: prefix
+    required: true
+  server_name:
+    description: server name
+    required: true
+  image_tag:
+    description: image tag
+    required: true
+  PERSONAL_ACCESS_TOKEN:
+    description: PERSONAL_ACCESS_TOKEN
+    required: true
+  ENV:
+    description: ENV
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+  - name: Checkout GitOps Repo
+    uses: actions/checkout@v4
+    with:
+      repository: Byeong-jun-Kim/gitops-lutra
+      path: gitops
+      token: ${{ inputs.PERSONAL_ACCESS_TOKEN }}
+      ref: 'master'
+
+  - name: Check current
+    shell: bash
+    id: current
+    run: |-
+      cd gitops
+      SAME=$(yq '.${{ inputs.server_name }}.imageTag == "${{ inputs.image_tag }}"' ${{ inputs.prefix }}-server/values-${{ inputs.ENV }}.yaml)
+      echo "same=${SAME}" >> $GITHUB_OUTPUT
+
+  - name: Push GitOps Repo
+    if: steps.current.outputs.same != 'true'
+    shell: bash
+    run: |-
+      cd gitops
+      yq eval -i '.${{ inputs.server_name }}.imageTag="${{ inputs.image_tag }}"' ${{ inputs.prefix }}-server/values-${{ inputs.ENV }}.yaml
+      git config user.email "kbjun323@gmail.com"
+      git config user.name "GitHub Action"
+      git config github.user Byeong-jun-Kim
+      git config github.token ${{ inputs.PERSONAL_ACCESS_TOKEN }}
+      git commit -m "${{ inputs.prefix }} ${{ inputs.ENV }} ${{ inputs.server_name }}: ${{ inputs.image_tag }}" -a
+      git push
